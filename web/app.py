@@ -27,6 +27,8 @@ from monitor.state import SharedRouterState
 from monitor.traffic import TrafficMonitor
 from monitor.backup_manager import BackupManager
 from monitor.backup_scheduler import BackupScheduler
+import tkinter as tk
+from tkinter import filedialog
 
 
 def login_required(view_func):
@@ -46,6 +48,7 @@ def create_app(
     routers: Dict[str, dict],
     backup_manager: BackupManager,
     backup_scheduler: BackupScheduler,
+    backup_settings,
     refresh_interval: int = 2,
 ) -> Flask:
     """
@@ -136,6 +139,8 @@ def create_app(
             routers=router_list,
             default_router_id=default_router_id,
         )
+        
+    
 
     @app.route("/api/routers", methods=["GET"])
     @login_required
@@ -254,22 +259,265 @@ def create_app(
             return jsonify({"error": "No router specified."}), 400
         return jsonify(backup_scheduler.get_schedule(router_id))
 
+   ## @app.route("/api/backup-schedule", methods=["POST"])
+    ##@login_required
+  
+    ##@app.route("/api/backup-schedule", methods=["POST"])
+    ##@login_required
+
+
     @app.route("/api/backup-schedule", methods=["POST"])
     @login_required
     def api_backup_schedule_set():
         body = request.get_json(silent=True) or {}
         router_id = body.get("router") or default_router_id
-        if router_id is None or router_id not in routers:
-            return jsonify({"success": False, "error": f"Unknown router: {router_id}"}), 404
 
-        enabled = bool(body.get("enabled", False))
+        if router_id is None or router_id not in routers:
+            return jsonify({
+                "success": False,
+                "error": f"Unknown router: {router_id}",
+            }), 404
+
+        enabled = body.get("enabled", False)
         time_str = body.get("time", "02:00")
         backup_type = body.get("type", "binary")
+        frequency = body.get("frequency", "daily")
+        days_of_week = body.get("days_of_week", [])
+        weekly_day = body.get("weekly_day", 0)
+        month_day = body.get("month_day", 1)
 
-        if backup_type not in ("binary", "script", "both"):
-            return jsonify({"success": False, "error": "Invalid backup type."}), 400
+        if not isinstance(enabled, bool):
+            return jsonify({
+                "success": False,
+                "error": "enabled must be true or false.",
+            }), 400
 
-        backup_scheduler.set_schedule(router_id, enabled, time_str, backup_type)
-        return jsonify({"success": True, "schedule": backup_scheduler.get_schedule(router_id)})
+        if not isinstance(days_of_week, list):
+            return jsonify({
+                "success": False,
+                "error": "days_of_week must be a list.",
+            }), 400
+
+        try:
+            backup_scheduler.set_schedule(
+                router_id=router_id,
+                enabled=enabled,
+                time_str=time_str,
+                backup_type=backup_type,
+                frequency=frequency,
+                days_of_week=days_of_week,
+                weekly_day=weekly_day,
+                month_day=month_day,
+            )
+        except (ValueError, TypeError) as exc:
+            return jsonify({
+                "success": False,
+                "error": str(exc),
+            }), 400
+
+        return jsonify({
+            "success": True,
+            "schedule": backup_scheduler.get_schedule(router_id),
+        })
+
+
+
+
+    @app.route("/api/backup-settings", methods=["GET"])
+    @login_required
+    def api_backup_settings_get():
+        try:
+            return jsonify({
+                "backups_dir": str(backup_manager.backups_dir.resolve()),
+                "is_default": backup_settings.is_default(),
+            })
+        except Exception as exc:
+            return jsonify({"error": f"Unexpected server error: {exc}"}), 500
+
+    @app.route("/api/backup-settings", methods=["POST"])
+    @login_required
+    def api_backup_settings_set():
+        try:
+            body = request.get_json(silent=True) or {}
+            new_path = body.get("path", "")
+
+            resolved = backup_settings.set_backups_dir(new_path)
+            backup_manager.set_backups_dir(str(resolved))
+
+            return jsonify({
+                "success": True,
+                "backups_dir": str(resolved.resolve()),
+                "is_default": backup_settings.is_default(),
+            })
+        except Exception as exc:
+            return jsonify({"success": False, "error": f"Unexpected server error: {exc}"}), 500
+
+
+
+    @app.route("/api/browse-folder-dialog", methods=["POST"])
+    @login_required
+    def api_browse_folder_dialog():
+        """
+        باز کردن دیالوگ بومی انتخاب پوشه (مثل explorer ویندوز)، روی همون
+        کامپیوتری که web_main.py رویش اجرا می‌شه. فقط وقتی معنا داره که
+        داشبورد رو از همون کامپیوتر (نه از راه دور) باز کرده باشی.
+        """
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+        except ImportError as exc:
+            return jsonify({
+                "success": False,
+                "error": f"Native folder dialog is not available on this system (tkinter missing): {exc}",
+            }), 500
+
+        try:
+            body = request.get_json(silent=True) or {}
+            initial_dir = body.get("current_path") or None
+
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            selected = filedialog.askdirectory(initialdir=initial_dir) if initial_dir else filedialog.askdirectory()
+            root.destroy()
+
+            if not selected:
+                return jsonify({"success": False, "cancelled": True})
+            return jsonify({"success": True, "path": selected})
+        except Exception as exc:
+            return jsonify({"success": False, "error": f"Could not open folder dialog: {exc}"}), 500
+        
+    
+    
+    @app.route("/api/backup-path", methods=["GET"])
+    @login_required
+    def api_backup_path_get():
+        router_id = request.args.get("router")
+
+        if not router_id:
+            router_id = default_router_id
+
+        if router_id not in routers:
+            return jsonify({
+                "success": False,
+                "error": "Router not found"
+            }), 404
+
+        path_info = backup_manager.get_backup_path_setting(router_id)
+
+        return jsonify({
+         "success": True,
+         "router_id": router_id,
+         "path": path_info
+        })
+        
+    @app.route("/api/backup-path/browse", methods=["POST"])
+    @login_required
+    def api_backup_path_browse():
+        """
+        Open folder selection dialog and return the selected path.
+        """
+
+        import tkinter as tk
+        from tkinter import filedialog
+
+        data = request.get_json(silent=True) or {}
+        router_id = data.get("router")
+
+        if not router_id:
+            return jsonify({
+                "success": False,
+                "error": "Router ID is required."
+            }), 400
+
+        # Validate router
+        if router_id not in routers:
+            return jsonify({
+                "success": False,
+                "error": "Router not found."
+            }), 404
+
+        root = None
+
+        try:
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+
+            selected_path = filedialog.askdirectory(
+                title="Select Backup Storage Folder",
+                mustexist=True
+            )
+
+            # User cancelled selection
+            if not selected_path:
+                return jsonify({
+                    "success": False,
+                    "cancelled": True
+                })
+
+            return jsonify({
+                "success": True,
+                "router": router_id,
+                "path": selected_path
+            })
+
+        except Exception as e:
+            return jsonify({
+                "success": False,
+                "error": str(e)
+            }), 500
+
+        finally:
+            if root is not None:
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
+
+
+    @app.route("/api/backup-path", methods=["POST"])
+    @login_required
+    def api_backup_path_set():
+        data = request.get_json(silent=True) or {}
+
+        router_id = data.get("router")
+        path = data.get("path")
+
+        if not router_id:
+            return jsonify({
+                "success": False,
+                "error": "Router ID is required"
+            }), 400
+
+        if router_id not in routers:
+            return jsonify({
+                "success": False,
+                "error": "Router not found"
+            }), 404
+
+        if not path or not path.strip():
+            return jsonify({
+                "success": False,
+                "error": "Backup path is required"
+            }), 400
+
+        try:
+            result = backup_manager.set_router_backup_directory(
+                router_id,
+                path.strip()
+            )
+
+            return jsonify({
+                "success": True,
+                "message": "Backup path updated successfully",
+                "result": result
+            })
+
+        except Exception as e:
+            return jsonify({
+                "success": False,
+                "error": str(e)
+            }), 500
 
     return app

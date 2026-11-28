@@ -30,6 +30,9 @@ from monitor.background import BackgroundMonitor
 from monitor.backup_manager import BackupManager
 from monitor.backup_scheduler import BackupScheduler
 from web.app import create_app
+from monitor.backup_settings import BackupSettings
+
+from monitor.backup_settings import BackupSettings
 
 logger = logging.getLogger("mikrotik_monitor.web_main")
 
@@ -135,12 +138,24 @@ def main() -> None:
     # دیکشنری ساده‌ی {router_id: router_cfg} که BackupManager/BackupScheduler لازم دارن
     routers_raw_config = {rid: info["config"] for rid, info in routers.items()}
 
-    backup_manager = BackupManager(backups_dir="backups", history_file="backup_history.json")
+    backup_settings = BackupSettings(settings_file="backup_settings.json")
+    backups_dir = backup_settings.get_backups_dir()
+
+    backup_settings = BackupSettings(settings_file="backup_settings.json")
+    backups_dir = backup_settings.get_backups_dir()
+
+    backup_manager = BackupManager(backups_dir=str(backups_dir), history_file="backup_history.json")
     backup_scheduler = BackupScheduler(
         routers_config=routers_raw_config,
         backup_manager=backup_manager,
         schedule_file="backup_schedules.json",
     )
+    backup_scheduler.start()
+    print(f"Backups will be stored at: {backup_manager.backups_dir.resolve()}")
+
+    backup_scheduler.start()
+
+    print(f"Backups will be stored at: {backup_manager.backups_dir.resolve()}")
     backup_scheduler.start()
 
     # اپ Flask که داده‌های هر روتر رو serve می‌کنه
@@ -149,6 +164,7 @@ def main() -> None:
         routers,
         backup_manager=backup_manager,
         backup_scheduler=backup_scheduler,
+        backup_settings=backup_settings,
         refresh_interval=refresh_interval,
     )
 

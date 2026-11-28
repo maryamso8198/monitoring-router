@@ -1,48 +1,17 @@
 {
   "routers": [
-    {
-      "id": "CHR",
-      "name": "",
-      "host": "",
-      "port": "8728",
-      "username": "",
-      "password": "",
-      "use_ssl": false,
-      "ssl_port": ""
-    },
+    
     {
        
-      "id": "",
-      "name": "",
-      "host": "",
-      "port": "",
-      "username": "",
-      "password": "!@#",
+      "id": "kimia",
+      "name": "kimia",
+      "host": "37.255.236.73",
+      "port": 8728,
+      "username": "soleymani",
+      "password": "Ms654123!@#",
       "use_ssl": false,
-      "ssl_port": ""
+      "ssl_port": 8729
     
-    },
-    {
-      "id": "",
-      "name": "",
-      "host": "",
-      "port": "",
-      "username": "",
-      "password": "",
-      "use_ssl": false,
-      "ssl_port": ""
-    },
-    {
-      "id": "",
-      "name": "",
-      "host": "",
-      "port": "",
-      "username": "",
-      "password": "",
-      "use_ssl": false,
-      "ssl_port": "",
-      
-      "timeout":30
     }
   ],
   "monitor": {
