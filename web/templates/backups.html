@@ -41,11 +41,14 @@
 
     <div id="toast-container"></div>
 
-    <main class="container">
+    <main class="container backup-page">
+        <div class="backup-page-heading">
+            <div><h2>Backups</h2><p class="backup-intro">Manage backup location, schedule and history.</p></div>
+        </div>
 
         <!-- Backup storage location -->
-        <section class="schedule-box">
-            <h2 style="margin-top:0;">Backup Storage Location</h2>
+        <section class="schedule-box backup-panel storage-panel">
+            <div class="backup-section-heading"><div><span class="section-kicker">DESTINATION</span><h2>Backup Storage Location</h2></div><span class="panel-symbol">📁</span></div>
 
             <p style="color:#94a3b8; font-size:13px; margin:0 0 16px;">
                 Set the storage directory for the selected router.
@@ -74,7 +77,7 @@
         </section>
 
         <!-- Automatic Backup Schedule -->
-        <section class="schedule-box schedule-modern">
+        <section class="schedule-box schedule-modern backup-panel">
 
             <div class="schedule-header">
                 <div>
@@ -191,14 +194,46 @@
                 </div>
             </div>
 
-            <!-- Weekly -->
+            <!-- Weekly: same weekday chips as Selected Days, single selection -->
             <div id="weekly-day-container" class="schedule-subsection">
                 <div class="subsection-title">
                     <span>Backup day</span>
-                    <small>Select the day backups should run</small>
+                    <small>Select one day per week</small>
                 </div>
 
-                <select id="schedule-weekly-day" class="modern-select">
+                <div class="weekday-grid weekly-day-grid">
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="0">
+                        <span>Mon</span>
+                    </label>
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="1">
+                        <span>Tue</span>
+                    </label>
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="2">
+                        <span>Wed</span>
+                    </label>
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="3">
+                        <span>Thu</span>
+                    </label>
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="4">
+                        <span>Fri</span>
+                    </label>
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="5">
+                        <span>Sat</span>
+                    </label>
+                    <label class="weekday-chip">
+                        <input type="radio" name="weekly-day-radio" value="6">
+                        <span>Sun</span>
+                    </label>
+                </div>
+
+                <!-- Keep this select for existing JS/API compatibility -->
+                <select id="schedule-weekly-day" class="modern-select" hidden>
                     <option value="0">Monday</option>
                     <option value="1">Tuesday</option>
                     <option value="2">Wednesday</option>
@@ -282,15 +317,16 @@
         </section>
 
         <!-- Backup history -->
-        <section>
+        <section class="backup-panel history-panel">
             <div class="section-header">
-                <h2>Backup History</h2>
+                <div><span class="section-kicker">BACKUP FILES</span><h2>Backup History</h2></div>
                 <button id="refresh-history-btn" class="btn-reset">
                     Refresh
                 </button>
             </div>
 
-            <table class="iface-table">
+            <div class="history-table-wrap">
+            <table class="iface-table backup-history-table">
                 <thead>
                     <tr>
                         <th>Date</th>
@@ -308,6 +344,7 @@
                     </tr>
                 </tbody>
             </table>
+            </div>
         </section>
     </main>
 
@@ -627,6 +664,11 @@
 
                 document.getElementById("schedule-weekly-day").value =
                     String(sched.weekly_day ?? 0);
+                document.querySelectorAll('input[name="weekly-day-radio"]').forEach(
+                    radio => {
+                        radio.checked = radio.value === String(sched.weekly_day ?? 0);
+                    }
+                );
 
                 document.getElementById("schedule-month-day").value =
                     String(sched.month_day ?? 1);
@@ -945,7 +987,14 @@
 
         // Initial page load
         loadAll();
-    </script>
+            document.querySelectorAll('input[name="weekly-day-radio"]').forEach(
+            radio => radio.addEventListener("change", () => {
+                if (radio.checked) {
+                    document.getElementById("schedule-weekly-day").value = radio.value;
+                }
+            })
+        );
+</script>
 </body>
 
 </html>

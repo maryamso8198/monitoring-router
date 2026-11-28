@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Backups — MikroTik Router Monitor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <header class="topbar">
+        <h1>Router Backup</h1>
+        <div class="topbar-right">
+            <a href="{{ url_for('home') }}" class="btn-home">🏠 Home</a>
+            <span class="user-info">User: {{ username }}</span>
+            <form method="POST" action="{{ url_for('logout') }}">
+                <button type="submit" class="btn-logout">Logout</button>
+            </form>
+        </div>
+    </header>
+
+    <!-- Router / Branch selection -->
+    <nav class="branch-tabs" id="branch-tabs">
+        {% for r in routers %}
+        <button class="branch-tab{% if r.id == default_router_id %} active{% endif %}" data-router-id="{{ r.id }}">
+            <span class="tab-dot"></span>{{ r.name }}
+        </button>
+        {% endfor %}
+    </nav>
+
+    <!-- Manual backup -->
+    <div class="backup-actions">
+        <span class="backup-label">Create backup now for current branch:</span>
+        <button id="backup-binary-btn" class="btn-backup">
+            ⬇ Download .backup
+        </button>
+        <button id="backup-script-btn" class="btn-backup">
+            ⬇ Download .rsc
+        </button>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <main class="container">
+
+        <!-- Backup storage location -->
+        <section class="schedule-box">
+            <h2 style="margin-top:0;">Backup Storage Location</h2>
+
+            <p style="color:#94a3b8; font-size:13px; margin:0 0 16px;">
+                Set the storage directory for the selected router.
+                The path must exist or be creatable on the server running this application.
+            </p>
+
+            <div class="schedule-row">
+                <div class="schedule-field" style="flex:1; min-width:280px;">
+                    <label for="backup-path">Storage path</label>
+
+                    <input type="text" id="backup-path" placeholder="Select or enter a backup directory">
+                </div>
+
+                <button type="button" id="browse-path-btn" class="btn-reset">
+                    📁 Browse
+                </button>
+
+                <button type="button" id="save-path-btn" class="btn-save-schedule">
+                    Save Path
+                </button>
+            </div>
+
+            <p class="schedule-status" id="path-status">
+                Loading storage path...
+            </p>
+        </section>
+
+        <!-- Automatic Backup Schedule -->
+        <section class="schedule-box schedule-modern">
+
+            <div class="schedule-header">
+                <div>
+                    <h2>Automatic Backup Schedule</h2>
+                    <p>Configure when and how backups are automatically created.</p>
+                </div>
+
+                <div class="schedule-status-toggle">
+                    <span id="schedule-enabled-label">Scheduler</span>
+                    <label class="modern-switch">
+                        <input type="checkbox" id="schedule-enabled">
+                        <span class="modern-slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Frequency cards -->
+            <div class="frequency-title">Backup Frequency</div>
+
+            <div class="frequency-grid">
+
+                <button type="button" class="frequency-card" data-frequency="daily">
+                    <span class="frequency-icon daily-icon">
+                        <i class="icon">☀</i>
+                    </span>
+                    <span class="frequency-card-title">Daily</span>
+                    <span class="frequency-card-description">
+                        Run backup every day
+                    </span>
+                </button>
+
+                <button type="button" class="frequency-card" data-frequency="weekly">
+                    <span class="frequency-icon weekly-icon">
+                        <i class="icon">▦</i>
+                    </span>
+                    <span class="frequency-card-title">Weekly</span>
+                    <span class="frequency-card-description">
+                        Choose one day per week
+                    </span>
+                </button>
+
+                <button type="button" class="frequency-card" data-frequency="selected_days">
+                    <span class="frequency-icon selected-icon">
+                        <i class="icon">▣</i>
+                    </span>
+                    <span class="frequency-card-title">Selected Days</span>
+                    <span class="frequency-card-description">
+                        Run on multiple days
+                    </span>
+                </button>
+
+                <button type="button" class="frequency-card" data-frequency="monthly">
+                    <span class="frequency-icon monthly-icon">
+                        <i class="icon">▤</i>
+                    </span>
+                    <span class="frequency-card-title">Monthly</span>
+                    <span class="frequency-card-description">
+                        Run once every month
+                    </span>
+                </button>
+
+            </div>
+
+            <!-- Keep original frequency select for existing JavaScript -->
+            <select id="schedule-frequency" class="frequency-hidden">
+                <option value="daily">Daily</option>
+                <option value="selected_days">Selected days of week</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+            </select>
+
+            <!-- Selected weekdays -->
+            <div id="selected-days-container" class="schedule-subsection">
+                <div class="subsection-title">
+                    <span>Choose backup days</span>
+                    <small>Select one or more days</small>
+                </div>
+
+                <div class="weekday-grid">
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="0">
+                        <span>Mon</span>
+                    </label>
+
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="1">
+                        <span>Tue</span>
+                    </label>
+
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="2">
+                        <span>Wed</span>
+                    </label>
+
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="3">
+                        <span>Thu</span>
+                    </label>
+
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="4">
+                        <span>Fri</span>
+                    </label>
+
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="5">
+                        <span>Sat</span>
+                    </label>
+
+                    <label class="weekday-chip">
+                        <input type="checkbox" name="schedule-day" value="6">
+                        <span>Sun</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Weekly -->
+            <div id="weekly-day-container" class="schedule-subsection">
+                <div class="subsection-title">
+                    <span>Backup day</span>
+                    <small>Select the day backups should run</small>
+                </div>
+
+                <select id="schedule-weekly-day" class="modern-select">
+                    <option value="0">Monday</option>
+                    <option value="1">Tuesday</option>
+                    <option value="2">Wednesday</option>
+                    <option value="3">Thursday</option>
+                    <option value="4">Friday</option>
+                    <option value="5">Saturday</option>
+                    <option value="6">Sunday</option>
+                </select>
+            </div>
+
+            <!-- Monthly -->
+            <div id="monthly-day-container" class="schedule-subsection">
+                <div class="subsection-title">
+                    <span>Day of month</span>
+                    <small>Select monthly backup date</small>
+                </div>
+
+                <select id="schedule-month-day" class="modern-select">
+                    {% for day in range(1, 32) %}
+                    <option value="{{ day }}">{{ day }}</option>
+                    {% endfor %}
+                </select>
+
+                <div class="schedule-hint">
+                    <span>ⓘ</span>
+                    If the selected day doesn't exist in a month,
+                    the backup runs on that month's last day.
+                </div>
+            </div>
+
+            <!-- Time & Backup Type -->
+            <div class="schedule-settings-grid">
+
+                <div class="schedule-setting-card">
+                    <div class="setting-heading">
+                        <span class="setting-icon">◷</span>
+                        <div>
+                            <strong>Backup Time</strong>
+                            <small>Server local time</small>
+                        </div>
+                    </div>
+
+                    <input type="time" id="schedule-time" value="02:00" class="modern-time-input">
+                </div>
+
+                <div class="schedule-setting-card">
+                    <div class="setting-heading">
+                        <span class="setting-icon">▣</span>
+                        <div>
+                            <strong>Backup Format</strong>
+                            <small>Choose what to save</small>
+                        </div>
+                    </div>
+
+                    <select id="schedule-type" class="modern-select">
+                        <option value="binary">Binary (.backup)</option>
+                        <option value="script">Script (.rsc)</option>
+                        <option value="both">Both formats</option>
+                    </select>
+                </div>
+
+            </div>
+
+            <!-- Save -->
+            <div class="schedule-footer">
+                <div class="schedule-footer-info">
+                    <span class="schedule-footer-icon">✓</span>
+                    <span>Changes will apply to the selected router.</span>
+                </div>
+
+                <button id="save-schedule-btn" class="modern-save-btn">
+                    <span>Save Schedule</span>
+                    <span class="save-arrow">→</span>
+                </button>
+            </div>
+
+            <p class="schedule-status modern-status" id="schedule-status">
+                Loading schedule...
+            </p>
+
+        </section>
+
+        <!-- Backup history -->
+        <section>
+            <div class="section-header">
+                <h2>Backup History</h2>
+                <button id="refresh-history-btn" class="btn-reset">
+                    Refresh
+                </button>
+            </div>
+
+            <table class="iface-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Triggered By</th>
+                        <th>Size</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody id="history-body">
+                    <tr>
+                        <td colspan="6">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <script>
+        let currentRouterId = {{ default_router_id | tojson }};
+
+        const WEEKDAY_NAMES = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday"
+        ];
+
+        // --------------------------------------------------
+        // Helpers
+        // --------------------------------------------------
+
+        function formatSize(bytes) {
+            if (!bytes) return "-";
+
+            const units = ["B", "KB", "MB", "GB", "TB"];
+            let value = bytes;
+            let i = 0;
+
+            while (value >= 1024 && i < units.length - 1) {
+                value /= 1024;
+                i++;
+            }
+
+            return value.toFixed(1) + " " + units[i];
+        }
+
+        function extensionFor(type) {
+            return type === "script" ? "rsc" : "backup";
+        }
+
+        async function fetchJSON(url, options = {}) {
+            const res = await fetch(url, options);
+
+            if (res.status === 401 || res.redirected) {
+                window.location.href = "{{ url_for('login') }}";
+                throw new Error("Authentication required.");
+            }
+
+            const data = await res.json().catch(() => ({}));
+
+            if (!res.ok) {
+                throw new Error(data.error || res.statusText || "Request failed.");
+            }
+
+            return data;
+        }
+
+        // --------------------------------------------------
+        // Backup Storage Path
+        // --------------------------------------------------
+
+
+        async function browseBackupPath() {
+            const browseBtn = document.getElementById("browse-path-btn");
+            const pathInput = document.getElementById("backup-path");
+            const statusEl = document.getElementById("path-status");
+
+            const originalText = browseBtn.textContent;
+
+            browseBtn.disabled = true;
+            browseBtn.textContent = "Opening...";
+
+            try {
+                const data = await fetchJSON(
+                    "{{ url_for('api_backup_path_browse') }}",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            router: currentRouterId
+                        })
+                    }
+                );
+
+                if (data.cancelled) {
+                    statusEl.textContent = "Folder selection cancelled.";
+                    return;
+                }
+
+                if (!data.success) {
+                    throw new Error(data.error || "Could not select folder.");
+                }
+
+                pathInput.value = data.path;
+
+                statusEl.textContent =
+                    "Selected path: " + data.path;
+
+            } catch (err) {
+                statusEl.textContent =
+                    "Error selecting folder: " + err.message;
+
+                alert("Could not open folder selection: " + err.message);
+
+            } finally {
+                browseBtn.disabled = false;
+                browseBtn.textContent = originalText;
+            }
+        }
+
+        async function loadBackupPath() {
+            const pathInput = document.getElementById("backup-path");
+            const statusEl = document.getElementById("path-status");
+
+            statusEl.textContent = "Loading storage path...";
+
+            try {
+                const url =
+                    "{{ url_for('api_backup_path_get') }}?router=" +
+                    encodeURIComponent(currentRouterId);
+
+                const data = await fetchJSON(url);
+
+                pathInput.value = data.path || "";
+
+                statusEl.textContent = data.path
+                    ? "Current storage path: " + data.path
+                    : "No storage path configured. Default path is currently used.";
+            } catch (err) {
+                statusEl.textContent = "Error loading path: " + err.message;
+            }
+        }
+
+        async function saveBackupPath() {
+            const btn = document.getElementById("save-path-btn");
+            const pathInput = document.getElementById("backup-path");
+            const statusEl = document.getElementById("path-status");
+
+            const path = pathInput.value.trim();
+
+            if (!path) {
+                alert("Please enter a storage path.");
+                return;
+            }
+
+            const originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Saving...";
+
+            try {
+                const data = await fetchJSON(
+                    "{{ url_for('api_backup_path_set') }}",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            router: currentRouterId,
+                            path: path
+                        })
+                    }
+                );
+
+                statusEl.textContent =
+                    data.message || "Storage path saved successfully.";
+
+                alert("Backup storage path saved successfully.");
+            } catch (err) {
+                statusEl.textContent = "Error saving path: " + err.message;
+                alert("Error saving storage path: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = originalText;
+            }
+        }
+
+        // --------------------------------------------------
+        // Backup History
+        // --------------------------------------------------
+
+        async function loadHistory() {
+            const tbody = document.getElementById("history-body");
+
+            tbody.innerHTML =
+                `<tr><td colspan="6">Loading...</td></tr>`;
+
+            try {
+                const url =
+                    "{{ url_for('api_backup_history') }}?router=" +
+                    encodeURIComponent(currentRouterId);
+
+                const history = await fetchJSON(url);
+
+                if (!history.length) {
+                    tbody.innerHTML =
+                        `<tr><td colspan="6">No backups yet for this branch.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = "";
+
+                history.forEach(entry => {
+                    const tr = document.createElement("tr");
+
+                    const statusBadge = entry.status === "success"
+                        ? `<span class="badge badge-up">success</span>`
+                        : `<span class="badge badge-down">failed</span>`;
+
+                    const triggerBadge = entry.triggered_by === "scheduled"
+                        ? `<span class="badge badge-unknown">scheduled</span>`
+                        : `<span class="badge badge-unknown">manual</span>`;
+
+                    const downloadCell = entry.status === "success"
+                        ? `<button class="btn-reset btn-reset-row history-download-btn"
+                            data-id="${entry.id}">⬇ Download</button>`
+                        : `<span style="color:#fca5a5; font-size:12px;">Error</span>`;
+
+                    tr.innerHTML = `
+                        <td>${entry.created_at}</td>
+                        <td>.${extensionFor(entry.type)}</td>
+                        <td>${triggerBadge}</td>
+                        <td>${formatSize(entry.size_bytes)}</td>
+                        <td>${statusBadge}</td>
+                        <td>${downloadCell}</td>
+                    `;
+
+                    tbody.appendChild(tr);
+                });
+
+            } catch (err) {
+                tbody.innerHTML =
+                    `<tr><td colspan="6">Error loading history: ${err.message}</td></tr>`;
+            }
+        }
+
+        // --------------------------------------------------
+        // Schedule
+        // --------------------------------------------------
+
+        function updateFrequencyCards() {
+            const selectedFrequency =
+                document.getElementById("schedule-frequency").value;
+
+            document.querySelectorAll(".frequency-card").forEach(card => {
+                const isActive =
+                    card.dataset.frequency === selectedFrequency;
+
+                card.classList.toggle("active", isActive);
+            });
+        }
+        function updateScheduleFields() {
+            const frequency =
+                document.getElementById("schedule-frequency").value;
+
+            document.getElementById("selected-days-container").style.display =
+                frequency === "selected_days" ? "block" : "none";
+
+            document.getElementById("weekly-day-container").style.display =
+                frequency === "weekly" ? "block" : "none";
+
+            document.getElementById("monthly-day-container").style.display =
+                frequency === "monthly" ? "block" : "none";
+
+            updateFrequencyCards();
+        }
+
+        function getScheduleDescription(schedule) {
+            const frequency = schedule.frequency || "daily";
+
+            if (frequency === "daily") {
+                return "Every day";
+            }
+
+            if (frequency === "selected_days") {
+                const days = (schedule.days_of_week || [])
+                    .map(day => WEEKDAY_NAMES[Number(day)])
+                    .filter(Boolean);
+
+                return "Selected days: " + days.join(", ");
+            }
+
+            if (frequency === "weekly") {
+                return "Weekly on " +
+                    WEEKDAY_NAMES[Number(schedule.weekly_day ?? 0)];
+            }
+
+            if (frequency === "monthly") {
+                return "Monthly on day " + (schedule.month_day ?? 1);
+            }
+
+            return frequency;
+        }
+
+        async function loadSchedule() {
+            const statusEl = document.getElementById("schedule-status");
+
+            try {
+                const url =
+                    "{{ url_for('api_backup_schedule_get') }}?router=" +
+                    encodeURIComponent(currentRouterId);
+
+                const sched = await fetchJSON(url);
+
+                document.getElementById("schedule-enabled").checked =
+                    !!sched.enabled;
+
+                document.getElementById("schedule-time").value =
+                    sched.time || "02:00";
+
+                document.getElementById("schedule-type").value =
+                    sched.type || "binary";
+
+                document.getElementById("schedule-frequency").value =
+                    sched.frequency || "daily";
+
+                document.getElementById("schedule-weekly-day").value =
+                    String(sched.weekly_day ?? 0);
+
+                document.getElementById("schedule-month-day").value =
+                    String(sched.month_day ?? 1);
+
+                const selectedDays = (sched.days_of_week || []).map(String);
+
+                document.querySelectorAll('input[name="schedule-day"]').forEach(
+                    checkbox => {
+                        checkbox.checked = selectedDays.includes(checkbox.value);
+                    }
+                );
+
+                updateScheduleFields();
+
+                if (sched.enabled) {
+                    const lastRun = sched.last_run_date
+                        ? " — Last run: " + sched.last_run_date
+                        : " — Not run yet";
+
+                    statusEl.textContent =
+                        "Enabled — " +
+                        getScheduleDescription(sched) +
+                        " at " + sched.time +
+                        lastRun;
+                } else {
+                    statusEl.textContent =
+                        "Scheduling is disabled for this branch.";
+                }
+
+            } catch (err) {
+                statusEl.textContent =
+                    "Error loading schedule: " + err.message;
+            }
+        }
+
+        async function saveSchedule() {
+            const btn = document.getElementById("save-schedule-btn");
+            const originalText = btn.textContent;
+
+            const frequency =
+                document.getElementById("schedule-frequency").value;
+
+            const daysOfWeek = Array.from(
+                document.querySelectorAll(
+                    'input[name="schedule-day"]:checked'
+                )
+            ).map(checkbox => Number(checkbox.value));
+
+            if (frequency === "selected_days" && daysOfWeek.length === 0) {
+                alert("Select at least one day of the week.");
+                return;
+            }
+
+            const time = document.getElementById("schedule-time").value;
+
+            if (!time) {
+                alert("Please select a backup time.");
+                return;
+            }
+
+            const payload = {
+                router: currentRouterId,
+                enabled: document.getElementById("schedule-enabled").checked,
+                time: time,
+                type: document.getElementById("schedule-type").value,
+                frequency: frequency,
+                days_of_week: daysOfWeek,
+                weekly_day: Number(
+                    document.getElementById("schedule-weekly-day").value
+                ),
+                month_day: Number(
+                    document.getElementById("schedule-month-day").value
+                )
+            };
+
+            btn.disabled = true;
+            btn.textContent = "Saving...";
+
+            try {
+                const result = await fetchJSON(
+                    "{{ url_for('api_backup_schedule_set') }}",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(payload)
+                    }
+                );
+
+                if (!result.success) {
+                    throw new Error(result.error || "Unknown error.");
+                }
+
+                await loadSchedule();
+                alert("Backup schedule saved successfully.");
+
+            } catch (err) {
+                alert("Error saving schedule: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = originalText;
+            }
+        }
+
+        // --------------------------------------------------
+        // Manual Backup
+        // --------------------------------------------------
+
+        async function downloadBackup(type, triggerBtn) {
+            const branchLabel =
+                document.querySelector(
+                    `.branch-tab[data-router-id="${currentRouterId}"]`
+                )?.textContent.trim() || currentRouterId;
+
+            const originalText = triggerBtn.textContent;
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = "Creating backup...";
+
+            try {
+                const res = await fetch("{{ url_for('backup') }}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        router: currentRouterId,
+                        type: type
+                    })
+                });
+
+                if (res.status === 401 || res.redirected) {
+                    window.location.href = "{{ url_for('login') }}";
+                    return;
+                }
+
+                if (!res.ok) {
+                    const err = await res.json().catch(
+                        () => ({ error: res.statusText })
+                    );
+
+                    alert(
+                        `Backup failed for ${branchLabel}: ` +
+                        (err.error || "unknown error")
+                    );
+
+                    await loadHistory();
+                    return;
+                }
+
+                const blob = await res.blob();
+                const disposition =
+                    res.headers.get("Content-Disposition") || "";
+
+                const match = disposition.match(/filename="?([^"]+)"?/);
+
+                const filename = match
+                    ? match[1]
+                    : (type === "script" ? "export.rsc" : "backup.backup");
+
+                triggerDownload(blob, filename);
+                await loadHistory();
+
+            } catch (err) {
+                alert("Error creating backup: " + err.message);
+            } finally {
+                triggerBtn.disabled = false;
+                triggerBtn.textContent = originalText;
+            }
+        }
+
+        // --------------------------------------------------
+        // Download from history
+        // --------------------------------------------------
+
+        async function downloadFromHistory(entryId, triggerBtn) {
+            const originalText = triggerBtn.textContent;
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = "Downloading...";
+
+            try {
+                const url =
+                    "{{ url_for('api_backup_download', entry_id='__ID__') }}"
+                        .replace("__ID__", encodeURIComponent(entryId));
+
+                const res = await fetch(url);
+
+                if (res.status === 401 || res.redirected) {
+                    window.location.href = "{{ url_for('login') }}";
+                    return;
+                }
+
+                if (!res.ok) {
+                    const err = await res.json().catch(
+                        () => ({ error: res.statusText })
+                    );
+
+                    alert("Download failed: " + (err.error || "unknown error"));
+                    return;
+                }
+
+                const blob = await res.blob();
+                const disposition =
+                    res.headers.get("Content-Disposition") || "";
+
+                const match = disposition.match(/filename="?([^"]+)"?/);
+                const filename = match ? match[1] : "backup";
+
+                triggerDownload(blob, filename);
+
+            } catch (err) {
+                alert("Error downloading backup: " + err.message);
+            } finally {
+                triggerBtn.disabled = false;
+                triggerBtn.textContent = originalText;
+            }
+        }
+
+        // --------------------------------------------------
+        // Browser download helper
+        // --------------------------------------------------
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+
+            a.href = url;
+            a.download = filename;
+
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        // --------------------------------------------------
+        // Load all data
+        // --------------------------------------------------
+
+        function loadAll() {
+            loadHistory();
+            loadSchedule();
+            loadBackupPath();
+        }
+
+        // --------------------------------------------------
+        // Event Listeners
+        // --------------------------------------------------
+
+        document.getElementById("branch-tabs").addEventListener("click", (e) => {
+            const tab = e.target.closest(".branch-tab");
+            if (!tab) return;
+
+            document.querySelectorAll(".branch-tab").forEach(
+                t => t.classList.remove("active")
+            );
+
+            tab.classList.add("active");
+            currentRouterId = tab.dataset.routerId;
+
+            loadAll();
+        });
+
+        document.getElementById("backup-binary-btn").addEventListener(
+            "click",
+            (e) => downloadBackup("binary", e.currentTarget)
+        );
+
+        document.getElementById("backup-script-btn").addEventListener(
+            "click",
+            (e) => downloadBackup("script", e.currentTarget)
+        );
+
+        document.getElementById("save-schedule-btn").addEventListener(
+            "click",
+            saveSchedule
+        );
+
+        document.getElementById("schedule-frequency").addEventListener(
+            "change",
+            updateScheduleFields
+        );
+        document.querySelectorAll(".frequency-card").forEach(card => {
+            card.addEventListener("click", () => {
+                const frequency = card.dataset.frequency;
+
+                document.getElementById("schedule-frequency").value =
+                    frequency;
+
+                updateScheduleFields();
+            });
+        });
+
+        document.getElementById("save-path-btn").addEventListener(
+            "click",
+            saveBackupPath
+        );
+
+        document.getElementById("browse-path-btn").addEventListener(
+            "click",
+            browseBackupPath
+        );
+
+        document.getElementById("refresh-history-btn").addEventListener(
+            "click",
+            loadHistory
+        );
+
+        document.getElementById("history-body").addEventListener("click", (e) => {
+            const btn = e.target.closest(".history-download-btn");
+            if (!btn) return;
+
+            downloadFromHistory(btn.dataset.id, btn);
+        });
+
+        // Initial page load
+        loadAll();
+    </script>
+</body>
+
+</html>
