@@ -3,12 +3,12 @@
     
     {
        
-      "id": "kimia",
-      "name": "kimia",
-      "host": "37.255.236.73",
+      "id": "",
+      "name": "",
+      "host": "",
       "port": 8728,
-      "username": "soleymani",
-      "password": "Ms654123!@#",
+      "username": "",
+      "password": "!@#",
       "use_ssl": false,
       "ssl_port": 8729
     
