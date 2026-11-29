@@ -34,6 +34,8 @@ class SystemResource:
     uptime: str = ""
     board_name: str = ""
     version: str = ""
+    cpu_count: int = 0
+    architecture: str = ""
 
     @property
     def memory_usage_percent(self) -> float:
@@ -65,6 +67,8 @@ class InterfaceStats:
     name: str
     running: bool = False
     disabled: bool = False
+    interface_type: str = ""
+    mtu: Optional[int] = None
     rx_byte: int = 0
     tx_byte: int = 0
     rx_packet: int = 0

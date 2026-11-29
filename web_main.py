@@ -99,6 +99,10 @@ def build_routers(config: dict) -> tuple:
             tunnel_monitoring_enabled=monitor_cfg.get("tunnel_monitoring_enabled", True),
             tunnel_check_interval=monitor_cfg.get("tunnel_check_interval", 30),
             dhcp_enabled=monitor_cfg.get("dhcp_enabled", True),
+            history_enabled=monitor_cfg.get("history_enabled", True),
+            history_interval_seconds=monitor_cfg.get("history_interval_seconds", 60),
+            history_db_path=monitor_cfg.get("history_db_path", "monitoring_history.db"),
+            history_retention_days=monitor_cfg.get("history_retention_days", 30),
         )
         background.start()
         backgrounds.append(background)
@@ -107,6 +111,8 @@ def build_routers(config: dict) -> tuple:
             "name": display_name,
             "state": state,
             "traffic_monitor": background.traffic_monitor,
+            "history_store": background.history_store,
+            "background_monitor": background,
             "config": router_cfg,
         }
 

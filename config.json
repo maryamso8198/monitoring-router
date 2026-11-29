@@ -3,12 +3,12 @@
     
     {
        
-      "id": "",
+       "id": "",
       "name": "",
       "host": "",
       "port": 8728,
       "username": "",
-      "password": "!@#",
+      "password": "",
       "use_ssl": false,
       "ssl_port": 8729
     
@@ -25,7 +25,11 @@
     },
     "tunnel_monitoring_enabled": true,
     "tunnel_check_interval": 30,
-    "dhcp_enabled": true
+    "dhcp_enabled": true,
+    "history_enabled": true,
+    "history_interval_seconds": 60,
+    "history_db_path": "monitoring_history.db",
+    "history_retention_days": 30
   },
   "logging": {
     "enabled": false,

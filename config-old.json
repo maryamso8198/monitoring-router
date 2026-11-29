@@ -1,0 +1,43 @@
+{
+  "routers": [
+    
+    {
+       
+      "id": "Kimia",
+      "name": "kimia",
+      "host": "37.255.236.73",
+      "port": 8728,
+      "username": "soleymani",
+      "password": "Ms654123!@#",
+      "use_ssl": false,
+      "ssl_port": 8729
+    
+    }
+  ],
+  "monitor": {
+    "refresh_interval": 2,
+    "interfaces": ["ether1", "ether2"],
+    "monitor_all_interfaces": true,
+    "show_system_resources": true,
+    "clear_screen_each_refresh": true,
+    "comment_limits_mb": {
+      "vpn": 110
+    },
+    "tunnel_monitoring_enabled": true,
+    "tunnel_check_interval": 30,
+    "dhcp_enabled": true
+  },
+  "logging": {
+    "enabled": false,
+    "log_file": "monitor.log",
+    "log_level": "INFO"
+  },
+  "web": {
+    "enabled": true,
+    "host": "0.0.0.0",
+    "port": 8080,
+    "username": "admin",
+    "password": "Mm654321",
+    "secret_key": "change-this-to-a-random-secret-string"
+  }
+}

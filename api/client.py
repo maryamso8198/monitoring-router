@@ -35,7 +35,21 @@ from models.router import (
     DhcpLease,
 )
 
+def safe_int(value, default=None):
+    try:
+        if value is None:
+            return default
 
+        value = str(value).strip()
+
+        if not value or value.lower() in ("auto", "unknown", "none"):
+            return default
+
+        return int(value)
+
+    except (ValueError, TypeError):
+        return default
+    
 class MikrotikConnectionError(Exception):
     """خطای اختصاصی برای مشکلات اتصال یا احراز هویت به روتر."""
 
@@ -166,6 +180,8 @@ class MikrotikClient:
                 uptime=r.get("uptime", ""),
                 board_name=r.get("board-name", ""),
                 version=r.get("version", ""),
+                cpu_count=int(r.get("cpu-count", 0) or 0),
+                architecture=r.get("architecture-name", ""),
             )
         except MikrotikConnectionError:
             raise
@@ -218,6 +234,8 @@ class MikrotikClient:
                     name=name,
                     running=r.get("running", False),
                     disabled=r.get("disabled", False),
+                    interface_type=r.get("type", ""),
+                    mtu=safe_int(r.get("mtu"), default=None),
                     rx_byte=int(stats.get("rx-byte", r.get("rx-byte", 0)) or 0),
                     tx_byte=int(stats.get("tx-byte", r.get("tx-byte", 0)) or 0),
                     rx_packet=int(stats.get("rx-packet", r.get("rx-packet", 0)) or 0),

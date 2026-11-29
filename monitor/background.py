@@ -26,6 +26,7 @@ from monitor.limits import TrafficLimitChecker
 from monitor.tunnels import TunnelMonitor
 from monitor.dhcp_watch import DhcpLeaseWatcher
 from monitor.state import SharedRouterState
+from monitor.history import MonitoringHistory
 
 logger = logging.getLogger("mikrotik_monitor.background")
 
@@ -47,6 +48,10 @@ class BackgroundMonitor:
         tunnel_monitoring_enabled: bool = True,
         tunnel_check_interval: float = 30.0,
         dhcp_enabled: bool = True,
+        history_enabled: bool = True,
+        history_interval_seconds: int = 60,
+        history_db_path: str = "monitoring_history.db",
+        history_retention_days: int = 30,
     ):
         self.client = client
         self.state = state
@@ -55,6 +60,9 @@ class BackgroundMonitor:
         self.router_id = router_id
         self._log_prefix = f"[{router_id}] " if router_id else ""
         self.dhcp_enabled = dhcp_enabled
+        self.history_enabled = history_enabled
+        self.history_interval_seconds = max(1, int(history_interval_seconds))
+        self.history_store = MonitoringHistory(history_db_path, history_retention_days) if history_enabled else None
         # نکته‌ی مهم برای چند-روتری: هر روتر باید فایل ذخیره‌ی ترافیک مخصوص
         # به خودش رو داشته باشه (مثلاً traffic_totals_branch1.json)، وگرنه
         # اسم اینترفیس‌های یکسان (مثل ether1) بین شعبه‌های مختلف قاطی می‌شه.
@@ -73,6 +81,11 @@ class BackgroundMonitor:
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._connected = False
+        self._last_core_poll_success = None
+        self._last_history_save = None
+        self._last_history_error = None
+        self._poll_success_count = 0
+        self._poll_failure_count = 0
 
     def start(self) -> None:
         """شروع ترد پس‌زمینه (daemon، یعنی با بسته شدن برنامه‌ی اصلی خودش هم بسته می‌شود)."""
@@ -134,6 +147,8 @@ class BackgroundMonitor:
             logger.error(msg)
             print(f"[ERROR] {msg}")
             self.state.set_error(str(exc))
+            self._last_history_error = str(exc)
+            self._poll_failure_count += 1
             self._connected = False
 
     def _tick(self) -> None:
@@ -154,12 +169,17 @@ class BackgroundMonitor:
             logger.error(msg)
             print(f"[ERROR] {msg}")
             self.state.set_error(str(exc))
+            self._last_history_error = str(exc)
+            self._poll_failure_count += 1
             # اتصال احتمالاً قطع شده (مثلاً روتر ریبوت شده). کانکشن فعلی رو
             # می‌بندیم تا در دور بعدی حلقه، دوباره تلاش برای اتصال انجام بشه.
             self.client.close()
             self._connected = False
             return
 
+        self._last_core_poll_success = __import__("datetime").datetime.now().isoformat(timespec="seconds")
+        self._poll_success_count += 1
+        self._last_history_error = None
         interfaces = self.traffic_monitor.update(interfaces)
 
         newly_exceeded = self.limit_checker.check(interfaces)
@@ -203,3 +223,16 @@ class BackgroundMonitor:
                     )
 
         self.state.update(identity, resource, interfaces, health, tunnels, dhcp_servers, dhcp_leases)
+
+        # Historical persistence is isolated: a DB error must not disrupt live monitoring.
+        if self.history_store is not None:
+            try:
+                saved = self.history_store.sample(
+                    self.router_id, resource, interfaces, self.history_interval_seconds
+                )
+                if saved:
+                    self._last_history_save = __import__("datetime").datetime.now().isoformat(timespec="seconds")
+            except Exception as exc:
+                logger.exception("%sHistorical database write failed: %s", self._log_prefix, exc)
+                print(f"[HISTORY ERROR] {self._log_prefix}{exc}")
+                self._last_history_error = str(exc)

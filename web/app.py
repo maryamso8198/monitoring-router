@@ -158,6 +158,82 @@ def create_app(
             return jsonify({"connected": False, "error": f"Unknown router: {router_id}"}), 404
         return jsonify(info["state"].to_dict())
 
+    @app.route("/api/history/system", methods=["GET"])
+    @login_required
+    def api_history_system():
+        router_id = _get_router_id_from_request()
+        info = routers.get(router_id)
+        if info is None:
+            return jsonify({"error": f"Unknown router: {router_id}"}), 404
+        store = info.get("history_store")
+        if store is None:
+            return jsonify({"router": router_id, "samples": [], "error": "Historical monitoring is disabled."}), 200
+        try:
+            hours = float(request.args.get("hours", 1))
+            return jsonify({"router": router_id, "hours": hours, "samples": store.get_system(router_id, hours)})
+        except (ValueError, TypeError):
+            return jsonify({"error": "hours must be a number"}), 400
+
+    @app.route("/api/history/status", methods=["GET"])
+    @login_required
+    def api_history_status():
+        router_id = _get_router_id_from_request()
+        info = routers.get(router_id)
+        if info is None:
+            return jsonify({"error": f"Unknown router: {router_id}"}), 404
+        store = info.get("history_store")
+        monitor = info.get("background_monitor")
+        if store is None or monitor is None:
+            return jsonify({"enabled": False, "health": "disabled", "message": "Historical monitoring is disabled."})
+        stats = store.get_status(router_id, monitor.history_interval_seconds)
+        thread_alive = bool(getattr(monitor, "_thread", None) and monitor._thread.is_alive())
+        last_poll = getattr(monitor, "_last_core_poll_success", None)
+        last_error = getattr(monitor, "_last_history_error", None)
+        poll_age = None
+        if last_poll:
+            try:
+                poll_age = (datetime.now() - datetime.fromisoformat(last_poll)).total_seconds()
+            except ValueError:
+                poll_age = None
+        interval = max(monitor.history_interval_seconds, refresh_interval)
+        if not thread_alive:
+            health = "stopped"
+        elif last_error and not last_poll:
+            health = "error"
+        elif stats.get("sample_age_seconds") is None:
+            health = "waiting"
+        elif stats["sample_age_seconds"] > monitor.history_interval_seconds * 2.5:
+            health = "delayed"
+        else:
+            health = "healthy"
+        return jsonify({
+            "router": router_id, "enabled": True, "health": health,
+            "thread_alive": thread_alive, "last_poll_success_at": last_poll,
+            "last_saved_at": stats.get("latest_sample_at"),
+            "last_error": last_error, "poll_age_seconds": poll_age,
+            "poll_success_count": getattr(monitor, "_poll_success_count", 0),
+            "poll_failure_count": getattr(monitor, "_poll_failure_count", 0),
+            **stats,
+        })
+
+    @app.route("/api/history/interfaces", methods=["GET"])
+    @login_required
+    def api_history_interfaces():
+        router_id = _get_router_id_from_request()
+        info = routers.get(router_id)
+        if info is None:
+            return jsonify({"error": f"Unknown router: {router_id}"}), 404
+        store = info.get("history_store")
+        if store is None:
+            return jsonify({"router": router_id, "samples": [], "error": "Historical monitoring is disabled."}), 200
+        try:
+            hours = float(request.args.get("hours", 1))
+            interface_name = request.args.get("interface") or None
+            return jsonify({"router": router_id, "hours": hours, "interface": interface_name,
+                           "samples": store.get_interfaces(router_id, hours, interface_name)})
+        except (ValueError, TypeError):
+            return jsonify({"error": "hours must be a number"}), 400
+
     @app.route("/api/reset-traffic", methods=["POST"])
     @login_required
     def reset_traffic():
